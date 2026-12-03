@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add Candidates — Voting App</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-header">
+  <a class="brand" href="home.html">
+    <img src="images/logo.avif" alt="Voting App Logo">
+    <div class="brand-text">
+      <strong>Voting App</strong>
+      <span>Secure Digital Elections</span>
+    </div>
+  </a>
+  <button class="nav-toggle" type="button" aria-label="Toggle Menu">☰</button>
+  <nav class="site-nav">
+    <ul>
+      <li><a href="home.html">Home</a></li>
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li><a class="active" href="create.html">Create</a></li>
+      <li><a href="vote.html">Vote</a></li>
+      <li><a href="results.html">Results</a></li>
+      <li><a href="admin.html">Admin</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main class="page-main narrow">
+  <div class="glass-panel">
+    <div class="panel-header">
+      <div class="panel-eyebrow">Step 2 of 2 • Candidate Slate</div>
+      <h1>Add Candidates</h1>
+      <p>Add at least 2 candidates with a symbol and optional campaign tagline.</p>
+    </div>
+
+    <div id="electionSummary" class="status-banner info" style="margin-top: 0; margin-bottom: 1.4rem;"></div>
+
+    <form id="candidateForm" class="form-stack">
+      <div class="form-row">
+        <div class="field">
+          <label for="candName">Candidate Name</label>
+          <input type="text" id="candName" placeholder="e.g. Priya Sharma">
+        </div>
+        <div class="field">
+          <label for="candSymbol">Symbol / Emoji</label>
+          <input type="text" id="candSymbol" placeholder="e.g. 🌟" maxlength="8">
+          <div class="symbol-picker" aria-label="Quick symbol picker">
+            <button type="button" class="symbol-chip" data-symbol="🌟">🌟</button>
+            <button type="button" class="symbol-chip" data-symbol="🚀">🚀</button>
+            <button type="button" class="symbol-chip" data-symbol="🦁">🦁</button>
+            <button type="button" class="symbol-chip" data-symbol="🐘">🐘</button>
+            <button type="button" class="symbol-chip" data-symbol="🌱">🌱</button>
+            <button type="button" class="symbol-chip" data-symbol="⚡">⚡</button>
+            <button type="button" class="symbol-chip" data-symbol="🛡️">🛡️</button>
+            <button type="button" class="symbol-chip" data-symbol="🏆">🏆</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="candTagline">Campaign Tagline / Manifesto (Optional)</label>
+        <div class="form-row" style="grid-template-columns: 1fr auto; align-items: center;">
+          <input type="text" id="candTagline" placeholder="e.g. Innovation, transparency, and student-first leadership">
+          <button type="button" id="aiTaglineBtn" class="btn btn-info">✨ AI Tagline</button>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button type="submit" class="btn btn-secondary" style="flex:1;">+ Add Candidate to Ballot</button>
+        <button type="button" id="aiLoadSlateBtn" class="btn btn-secondary">✨ Load AI Sample Slate</button>
+      </div>
+    </form>
+
+    <div class="table-wrap" style="margin-top: 1.5rem;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Symbol</th>
+            <th>Candidate</th>
+            <th>Tagline</th>
+            <th style="width: 110px;">Action</th>
+          </tr>
+        </thead>
+        <tbody id="candidateTableBody">
+          <tr id="emptyRow">
+            <td colspan="4" style="text-align: center; color: var(--text-secondary);">No candidates added yet. Add at least 2 candidates.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div id="msg"></div>
+
+    <div class="btn-row" style="justify-content: space-between; margin-top: 1.5rem;" id="actionButtons">
+      <a class="btn btn-secondary" href="create.html">← Edit Details</a>
+      <button type="button" id="submitElectionBtn" class="btn btn-primary" onclick="submitElection()">Publish Election ✓</button>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <p>&copy; 2026 Voting App • Developed by <strong>Gorakh Avhad</strong>. All rights reserved.</p>
+</footer>
+
+<script src="ui.js"></script>
+<script>
+  document.getElementById('aiTaglineBtn').addEventListener('click', async () => {
+    const candidateName = document.getElementById('candName').value.trim();
+    const symbol = document.getElementById('candSymbol').value.trim();
+    const btn = document.getElementById('aiTaglineBtn');
+    btn.disabled = true;
+    btn.textContent = 'Thinking...';
+    try {
+      const res = await fetch('/api/ai/suggest-tagline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          candidateName,
+          symbol,
+          electionTitle: electionData?.title || '',
+          category: electionData?.category || 'General'
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.tagline) {
+        document.getElementById('candTagline').value = data.tagline;
+        showToast('AI tagline suggested!', 'success');
+      }
+    } catch {
+      showToast('AI tagline unavailable.', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ AI Tagline';
+    }
+  });
+
+  document.getElementById('aiLoadSlateBtn').addEventListener('click', async () => {
+    let suggested = JSON.parse(localStorage.getItem('aiSuggestedCandidates') || 'null');
+    if (!Array.isArray(suggested) || suggested.length === 0) {
+      try {
+        const res = await fetch('/api/ai/suggest-election', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: electionData?.title || 'Student Council Election' })
+        });
+        const data = await res.json();
+        suggested = data.suggestedCandidates || [];
+      } catch {
+        suggested = [];
+      }
+    }
+    let added = 0;
+    for (const c of suggested) {
+      if (!candidates.some((x) => x.name.toLowerCase() === c.name.toLowerCase())) {
+        candidates.push({ name: c.name, symbol: c.symbol, tagline: c.tagline || '' });
+        added++;
+      }
+    }
+    renderCandidates();
+    showToast(added > 0 ? `Added ${added} AI-suggested candidates!` : 'Suggested candidates are already on the ballot.', 'info');
+  });
+  const candidates = [];
+  const electionData = JSON.parse(localStorage.getItem('electionData') || 'null');
+  const summaryEl = document.getElementById('electionSummary');
+
+  if (!electionData) {
+    summaryEl.className = 'status-banner error';
+    summaryEl.innerHTML = '⚠️ No pending election details found. <a href="create.html" style="color:#fff; font-weight:700;">Start from Step 1 →</a>';
+  } else {
+    summaryEl.innerHTML = `
+      <strong>${escapeHtml(electionData.title)}</strong>
+      <span class="badge badge-restricted" style="margin-left:0.5rem;">${escapeHtml(electionData.category || 'General')}</span>
+      ${electionData.isRestricted ? `<span class="badge badge-upcoming" style="margin-left:0.35rem;">Whitelist (${electionData.allowedVoters.length})</span>` : ''}
+      <div style="margin-top:0.35rem; font-size:0.84rem;">
+        Window: ${escapeHtml(formatDateTime(electionData.startTime))} → ${escapeHtml(formatDateTime(electionData.deadline))}
+      </div>`;
+  }
+
+  document.querySelectorAll('.symbol-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('candSymbol').value = btn.dataset.symbol;
+    });
+  });
+
+  function renderCandidates() {
+    const tbody = document.getElementById('candidateTableBody');
+    if (candidates.length === 0) {
+      tbody.innerHTML = '<tr id="emptyRow"><td colspan="4" style="text-align:center; color: var(--text-secondary);">No candidates added yet. Add at least 2 candidates.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = candidates.map((c, idx) => `
+      <tr>
+        <td style="font-size:1.4rem;">${escapeHtml(c.symbol)}</td>
+        <td><strong>${escapeHtml(c.name)}</strong></td>
+        <td style="color: var(--text-secondary);">${escapeHtml(c.tagline || '—')}</td>
+        <td><button type="button" class="btn btn-danger btn-sm" onclick="removeCandidate(${idx})">Remove</button></td>
+      </tr>
+    `).join('');
+  }
+
+  document.getElementById('candidateForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('candName').value.trim();
+    const symbol = document.getElementById('candSymbol').value.trim();
+    const tagline = document.getElementById('candTagline').value.trim();
+
+    if (!name || !symbol) {
+      showToast('Candidate name and symbol are required.', 'error');
+      return;
+    }
+    if (candidates.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      showToast('A candidate with this name is already added.', 'error');
+      return;
+    }
+
+    candidates.push({ name, symbol, tagline });
+    renderCandidates();
+    document.getElementById('candName').value = '';
+    document.getElementById('candSymbol').value = '';
+    document.getElementById('candTagline').value = '';
+    document.getElementById('candName').focus();
+  });
+
+  function removeCandidate(index) {
+    candidates.splice(index, 1);
+    renderCandidates();
+  }
+
+  async function submitElection() {
+    const msgBox = document.getElementById('msg');
+    if (!electionData) {
+      msgBox.innerHTML = '<div class="status-banner error">❌ Missing election details. Please complete Step 1 first.</div>';
+      return;
+    }
+    if (candidates.length < 2) {
+      msgBox.innerHTML = '<div class="status-banner error">❌ Please add at least 2 candidates before publishing.</div>';
+      return;
+    }
+
+    const btn = document.getElementById('submitElectionBtn');
+    btn.disabled = true;
+    btn.textContent = 'Publishing...';
+
+    try {
+      const res = await fetch('/api/elections/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...electionData, candidates })
+      });
+      const result = await res.json();
+
+      if (res.ok && result.code) {
+        localStorage.removeItem('electionData');
+        const voteUrl = `${window.location.origin}/vote.html?code=${encodeURIComponent(result.code)}`;
+        msgBox.innerHTML = `
+          <div class="receipt-box">
+            <h3 style="margin-bottom:0.4rem;">✅ Election Published Successfully!</h3>
+            <p style="color:var(--text-secondary); font-size:0.92rem; margin-bottom:1rem;">
+              Share the election code or direct voting link with your voters.
+            </p>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+              <span>Election Code:</span>
+              <span class="code-pill" style="font-size:1.25rem;">${escapeHtml(result.code)}</span>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-sm" onclick="copyText('${escapeHtml(result.code)}', 'Election code copied!')">📋 Copy Code</button>
+              <button type="button" class="btn btn-info btn-sm" onclick="copyText('${escapeHtml(voteUrl)}', 'Voting link copied!')">🔗 Copy Share Link</button>
+              <a class="btn btn-secondary btn-sm" href="vote.html?code=${encodeURIComponent(result.code)}">Open Vote Page</a>
+              <a class="btn btn-secondary btn-sm" href="admin.html">Open Admin Console</a>
+            </div>
+          </div>`;
+        msgBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast(`Election ${result.code} created!`, 'success');
+      } else {
+        msgBox.innerHTML = `<div class="status-banner error">❌ ${escapeHtml(result.message || 'Failed to create election.')}</div>`;
+        btn.disabled = false;
+        btn.textContent = 'Publish Election ✓';
+      }
+    } catch {
+      msgBox.innerHTML = '<div class="status-banner error">❌ Server error while creating election.</div>';
+      btn.disabled = false;
+      btn.textContent = 'Publish Election ✓';
+    }
+  }
+</script>
+</body>
+</html>

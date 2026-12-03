@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Election — Voting App</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-header">
+  <a class="brand" href="home.html">
+    <img src="images/logo.avif" alt="Voting App Logo">
+    <div class="brand-text">
+      <strong>Voting App</strong>
+      <span>Secure Digital Elections</span>
+    </div>
+  </a>
+  <button class="nav-toggle" type="button" aria-label="Toggle Menu">☰</button>
+  <nav class="site-nav">
+    <ul>
+      <li><a href="home.html">Home</a></li>
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li><a class="active" href="create.html">Create</a></li>
+      <li><a href="vote.html">Vote</a></li>
+      <li><a href="results.html">Results</a></li>
+      <li><a href="admin.html">Admin</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main class="page-main narrow">
+  <div class="glass-panel">
+    <div class="panel-header">
+      <div class="panel-eyebrow">Step 1 of 2 • Election Configuration</div>
+      <h1>Create New Election</h1>
+      <p>Define your administrator phone, election schedule, category, and optional voter access restrictions.</p>
+    </div>
+
+    <div class="ai-box">
+      <div class="ai-box-head">
+        <span class="ai-pill">✨ AI Election Copilot</span>
+        <span class="field-hint">Describe your election in one line and let AI draft the details</span>
+      </div>
+      <div class="form-row" style="grid-template-columns: 1fr auto; align-items: center;">
+        <input type="text" id="aiPrompt" placeholder="e.g. College Tech Club President Election">
+        <button type="button" id="aiDraftBtn" class="btn btn-info">✨ AI Auto-Fill</button>
+      </div>
+    </div>
+
+    <form id="electionForm" class="form-stack">
+      <div class="form-row">
+        <div class="field">
+          <label for="adminPhone">Admin Phone Number</label>
+          <input type="tel" id="adminPhone" placeholder="e.g. 9876543210" required>
+          <span class="field-hint">Used to manage this election and view live results anytime.</span>
+        </div>
+        <div class="field">
+          <label for="category">Category</label>
+          <select id="category">
+            <option value="General">General</option>
+            <option value="College / Campus">College / Campus</option>
+            <option value="Organization">Organization</option>
+            <option value="Club / Community">Club / Community</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="title">Election Title</label>
+        <input type="text" id="title" placeholder="e.g. Student Council President 2026" required>
+      </div>
+
+      <div class="field">
+        <label for="description">Description (Optional)</label>
+        <textarea id="description" placeholder="Briefly explain the purpose or rules of this election..."></textarea>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="startTime">Start Time</label>
+          <input type="datetime-local" id="startTime" required>
+        </div>
+        <div class="field">
+          <label for="deadline">End Time (Deadline)</label>
+          <input type="datetime-local" id="deadline" required>
+        </div>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="isRestricted">
+        <div>
+          <strong style="display: block; font-size: 0.93rem;">Restrict to Authorized Voter Whitelist</strong>
+          <span class="field-hint">When enabled, only phone numbers listed below can cast a ballot.</span>
+        </div>
+      </label>
+
+      <div class="field" id="whitelistWrap" style="display: none;">
+        <label for="allowedVoters">Allowed Voter Phone Numbers</label>
+        <textarea id="allowedVoters" placeholder="Enter phone numbers separated by commas or new lines&#10;e.g.&#10;9876543211, 9876543212"></textarea>
+      </div>
+
+      <div id="formError"></div>
+
+      <div class="btn-row" style="justify-content: space-between; margin-top: 0.5rem;">
+        <a class="btn btn-secondary" href="dashboard.html">← Back to Dashboard</a>
+        <button type="submit" class="btn btn-primary">Next: Add Candidates →</button>
+      </div>
+    </form>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <p>&copy; 2026 Voting App • Developed by <strong>Gorakh Avhad</strong>. All rights reserved.</p>
+</footer>
+
+<script src="ui.js"></script>
+<script>
+  document.getElementById('aiDraftBtn').addEventListener('click', async () => {
+    const prompt = document.getElementById('aiPrompt').value.trim();
+    if (!prompt) {
+      showToast('Enter a short election topic first.', 'error');
+      return;
+    }
+    const btn = document.getElementById('aiDraftBtn');
+    btn.disabled = true;
+    btn.textContent = 'Generating...';
+    try {
+      const res = await fetch('/api/ai/suggest-election', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        document.getElementById('title').value = data.title || '';
+        document.getElementById('category').value = data.category || 'General';
+        document.getElementById('description').value = data.description || '';
+        const start = new Date();
+        const end = new Date(start.getTime() + (data.durationHours || 24) * 3600000);
+        startInput.value = toLocalInputValue(start);
+        endInput.value = toLocalInputValue(end);
+        if (Array.isArray(data.suggestedCandidates)) {
+          localStorage.setItem('aiSuggestedCandidates', JSON.stringify(data.suggestedCandidates));
+        }
+        showToast('AI drafted your election details!', 'success');
+      } else {
+        showToast(data.message || 'AI draft failed.', 'error');
+      }
+    } catch {
+      showToast('Unable to reach AI service.', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ AI Auto-Fill';
+    }
+  });
+  function toLocalInputValue(date) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  const startInput = document.getElementById('startTime');
+  const endInput = document.getElementById('deadline');
+  const now = new Date();
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  startInput.value = toLocalInputValue(now);
+  endInput.value = toLocalInputValue(tomorrow);
+
+  const restrictedCheck = document.getElementById('isRestricted');
+  const whitelistWrap = document.getElementById('whitelistWrap');
+  restrictedCheck.addEventListener('change', () => {
+    whitelistWrap.style.display = restrictedCheck.checked ? 'flex' : 'none';
+  });
+
+  const savedAdmin = localStorage.getItem('lastAdminPhone');
+  if (savedAdmin) {
+    document.getElementById('adminPhone').value = savedAdmin;
+  }
+
+  document.getElementById('electionForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById('formError');
+    errBox.innerHTML = '';
+
+    const adminPhone = document.getElementById('adminPhone').value.trim();
+    const title = document.getElementById('title').value.trim();
+    const category = document.getElementById('category').value;
+    const description = document.getElementById('description').value.trim();
+    const startTime = startInput.value;
+    const deadline = endInput.value;
+    const isRestricted = restrictedCheck.checked;
+    const allowedVoters = document.getElementById('allowedVoters').value
+      .split(/[\n,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (new Date(deadline) <= new Date(startTime)) {
+      errBox.innerHTML = '<div class="status-banner error">❌ End time must be later than start time.</div>';
+      return;
+    }
+
+    if (isRestricted && allowedVoters.length === 0) {
+      errBox.innerHTML = '<div class="status-banner error">❌ Please add at least one phone number to the voter whitelist.</div>';
+      return;
+    }
+
+    localStorage.setItem('lastAdminPhone', adminPhone);
+    localStorage.setItem('electionData', JSON.stringify({
+      adminPhone,
+      title,
+      category,
+      description,
+      startTime: new Date(startTime).toISOString(),
+      deadline: new Date(deadline).toISOString(),
+      isRestricted,
+      allowedVoters
+    }));
+
+    window.location.href = 'candidates.html';
+  });
+</script>
+</body>
+</html>

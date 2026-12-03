@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Console — Voting App</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="dashboard-page">
+
+<header class="site-header">
+  <a class="brand" href="home.html">
+    <img src="images/logo.avif" alt="Voting App Logo">
+    <div class="brand-text">
+      <strong>Voting App</strong>
+      <span>Secure Digital Elections</span>
+    </div>
+  </a>
+  <button class="nav-toggle" type="button" aria-label="Toggle Menu">☰</button>
+  <nav class="site-nav">
+    <ul>
+      <li><a href="home.html">Home</a></li>
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li><a href="create.html">Create</a></li>
+      <li><a href="vote.html">Vote</a></li>
+      <li><a href="results.html">Results</a></li>
+      <li><a class="active" href="admin.html">Admin</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main class="page-main">
+  <div class="glass-panel">
+    <div class="panel-header" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
+      <div>
+        <div class="panel-eyebrow">🛠️ Election Management</div>
+        <h1>Admin Console</h1>
+        <p>Load all elections created under your admin phone number to monitor turnout, share links, adjust deadlines, or close polls.</p>
+      </div>
+      <a class="btn btn-primary" href="create.html">+ New Election</a>
+    </div>
+
+    <form id="adminLookupForm" class="form-row" style="align-items: end;">
+      <div class="field">
+        <label for="adminPhoneInput">Admin Phone Number</label>
+        <input type="tel" id="adminPhoneInput" placeholder="Enter your admin phone number" required>
+      </div>
+      <div>
+        <button type="submit" class="btn btn-info" style="width: 100%;">Load My Elections</button>
+      </div>
+    </form>
+
+    <div id="adminStats" class="stats-grid" style="display: none; margin-top: 1.5rem; margin-bottom: 0;">
+      <div class="stat-box">
+        <span>Total Elections</span>
+        <strong id="sumElections">0</strong>
+      </div>
+      <div class="stat-box">
+        <span>Live Now</span>
+        <strong id="sumLive">0</strong>
+      </div>
+      <div class="stat-box">
+        <span>Total Votes Cast</span>
+        <strong id="sumVotes">0</strong>
+      </div>
+    </div>
+
+    <div id="adminStatus"></div>
+    <div id="electionsList" class="election-list"></div>
+  </div>
+</main>
+
+<!-- Extend Deadline Modal -->
+<div id="extendModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <h3>Extend Election Deadline</h3>
+    <p id="extendText"></p>
+    <div class="field" style="margin-bottom: 1.25rem;">
+      <label for="newDeadlineInput">New End Time</label>
+      <input type="datetime-local" id="newDeadlineInput" required>
+    </div>
+    <div class="btn-row" style="justify-content: flex-end;">
+      <button type="button" class="btn btn-secondary" onclick="closeExtendModal()">Cancel</button>
+      <button type="button" id="confirmExtendBtn" class="btn btn-primary">Save Deadline</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div id="deleteModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <h3>Delete Election?</h3>
+    <p id="deleteText"></p>
+    <div class="btn-row" style="justify-content: flex-end;">
+      <button type="button" class="btn btn-secondary" onclick="closeDeleteModal()">Cancel</button>
+      <button type="button" id="confirmDeleteBtn" class="btn btn-danger">Delete Permanently</button>
+    </div>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <p>&copy; 2026 Voting App • Developed by <strong>Gorakh Avhad</strong>. All rights reserved.</p>
+</footer>
+
+<script src="ui.js"></script>
+<script>
+  let currentAdminPhone = localStorage.getItem('lastAdminPhone') || '';
+  let activeManageCode = null;
+
+  if (currentAdminPhone) {
+    document.getElementById('adminPhoneInput').value = currentAdminPhone;
+    loadAdminElections(currentAdminPhone);
+  }
+
+  document.getElementById('adminLookupForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const phone = document.getElementById('adminPhoneInput').value.trim();
+    if (!phone) return;
+    currentAdminPhone = phone;
+    localStorage.setItem('lastAdminPhone', phone);
+    loadAdminElections(phone);
+  });
+
+  function badgeHtml(status) {
+    if (status === 'live') return '<span class="badge badge-live">● Live</span>';
+    if (status === 'upcoming') return '<span class="badge badge-upcoming">Upcoming</span>';
+    return '<span class="badge badge-ended">Ended</span>';
+  }
+
+  async function loadAdminElections(adminPhone) {
+    const statusEl = document.getElementById('adminStatus');
+    const listEl = document.getElementById('electionsList');
+    const statsEl = document.getElementById('adminStats');
+
+    statusEl.innerHTML = '<div class="status-banner info">Loading elections...</div>';
+    listEl.innerHTML = '';
+
+    try {
+      const res = await fetch('/api/elections/admin/list', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminPhone })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        statsEl.style.display = 'none';
+        statusEl.innerHTML = `<div class="status-banner error">❌ ${escapeHtml(data.message || 'Failed to load elections.')}</div>`;
+        return;
+      }
+
+      const elections = data.elections || [];
+      if (elections.length === 0) {
+        statsEl.style.display = 'none';
+        statusEl.innerHTML = '<div class="status-banner info">No elections found for this phone number yet. <a href="create.html" style="color:#6ee7b7; font-weight:700;">Create your first election →</a></div>';
+        return;
+      }
+
+      statusEl.innerHTML = '';
+      statsEl.style.display = 'grid';
+      document.getElementById('sumElections').textContent = elections.length;
+      document.getElementById('sumLive').textContent = elections.filter((e) => e.status === 'live').length;
+      document.getElementById('sumVotes').textContent = elections.reduce((s, e) => s + (e.totalVotes || 0), 0);
+
+      listEl.innerHTML = elections.map((e) => {
+        const shareUrl = `${window.location.origin}/vote.html?code=${encodeURIComponent(e.code)}`;
+        const resultsUrl = `displayResults.html?phone=${encodeURIComponent(adminPhone)}&code=${encodeURIComponent(e.code)}`;
+        return `
+          <div class="election-item">
+            <div class="election-item-head">
+              <div>
+                <div class="btn-row" style="margin-bottom:0.35rem;">
+                  <strong style="font-size:1.15rem;">${escapeHtml(e.title)}</strong>
+                  ${badgeHtml(e.status)}
+                  <span class="badge badge-restricted">${escapeHtml(e.category)}</span>
+                  ${e.isRestricted ? `<span class="badge badge-upcoming">Whitelist (${e.allowedVotersCount})</span>` : ''}
+                  ${e.integrity ? `<span class="badge ${e.integrity.score >= 90 ? 'badge-live' : 'badge-upcoming'}">🤖 AI Integrity ${e.integrity.score}/100</span>` : ''}
+                </div>
+                ${e.description ? `<p style="color:var(--text-secondary); font-size:0.88rem;">${escapeHtml(e.description)}</p>` : ''}
+              </div>
+              <span class="code-pill">${escapeHtml(e.code)}</span>
+            </div>
+
+            <div class="election-meta">
+              <span>👥 Candidates: <strong>${e.candidateCount}</strong></span>
+              <span>🗳️ Votes Cast: <strong>${e.totalVotes}</strong></span>
+              <span>🕒 Starts: <strong>${escapeHtml(formatDateTime(e.startTime))}</strong></span>
+              <span>🏁 Ends: <strong>${escapeHtml(formatDateTime(e.deadline))}</strong></span>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="copyText('${escapeHtml(e.code)}', 'Code copied!')">📋 Copy Code</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="copyText('${escapeHtml(shareUrl)}', 'Voting link copied!')">🔗 Copy Share Link</button>
+              <a class="btn btn-info btn-sm" href="${resultsUrl}">📊 Live Results</a>
+              ${e.status !== 'ended' ? `<button type="button" class="btn btn-warning btn-sm" onclick="endElectionNow('${escapeHtml(e.code)}')">⏹ End Now</button>` : ''}
+              <button type="button" class="btn btn-secondary btn-sm" onclick="openExtendModal('${escapeHtml(e.code)}', '${escapeHtml(e.title)}', '${escapeHtml(e.deadline)}')">🕒 Extend Deadline</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="openDeleteModal('${escapeHtml(e.code)}', '${escapeHtml(e.title)}')">🗑 Delete</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    } catch {
+      statsEl.style.display = 'none';
+      statusEl.innerHTML = '<div class="status-banner error">❌ Server error while loading elections.</div>';
+    }
+  }
+
+  async function endElectionNow(code) {
+    try {
+      const res = await fetch(`/api/elections/${encodeURIComponent(code)}/manage`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminPhone: currentAdminPhone, action: 'end_now' })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(`Election ${code} closed.`, 'success');
+        loadAdminElections(currentAdminPhone);
+      } else {
+        showToast(data.message || 'Failed to close election.', 'error');
+      }
+    } catch {
+      showToast('Server error.', 'error');
+    }
+  }
+
+  function openExtendModal(code, title, currentDeadline) {
+    activeManageCode = code;
+    document.getElementById('extendText').innerHTML = `Update deadline for <strong>${escapeHtml(title)}</strong> (<code>${escapeHtml(code)}</code>).`;
+    const d = new Date(Math.max(Date.now() + 3600000, new Date(currentDeadline).getTime() + 3600000));
+    const pad = (n) => String(n).padStart(2, '0');
+    document.getElementById('newDeadlineInput').value =
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    document.getElementById('extendModal').classList.add('open');
+  }
+
+  function closeExtendModal() {
+    document.getElementById('extendModal').classList.remove('open');
+    activeManageCode = null;
+  }
+
+  document.getElementById('confirmExtendBtn').addEventListener('click', async () => {
+    if (!activeManageCode) return;
+    const raw = document.getElementById('newDeadlineInput').value;
+    if (!raw) return;
+    try {
+      const res = await fetch(`/api/elections/${encodeURIComponent(activeManageCode)}/manage`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminPhone: currentAdminPhone,
+          action: 'extend_deadline',
+          newDeadline: new Date(raw).toISOString()
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast('Deadline updated!', 'success');
+        closeExtendModal();
+        loadAdminElections(currentAdminPhone);
+      } else {
+        showToast(data.message || 'Failed to update deadline.', 'error');
+      }
+    } catch {
+      showToast('Server error.', 'error');
+    }
+  });
+
+  function openDeleteModal(code, title) {
+    activeManageCode = code;
+    document.getElementById('deleteText').innerHTML = `Are you sure you want to permanently delete <strong>${escapeHtml(title)}</strong> (<code>${escapeHtml(code)}</code>) and all its recorded votes?`;
+    document.getElementById('deleteModal').classList.add('open');
+  }
+
+  function closeDeleteModal() {
+    document.getElementById('deleteModal').classList.remove('open');
+    activeManageCode = null;
+  }
+
+  document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
+    if (!activeManageCode) return;
+    try {
+      const res = await fetch(`/api/elections/${encodeURIComponent(activeManageCode)}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminPhone: currentAdminPhone })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast('Election deleted.', 'success');
+        closeDeleteModal();
+        loadAdminElections(currentAdminPhone);
+      } else {
+        showToast(data.message || 'Delete failed.', 'error');
+      }
+    } catch {
+      showToast('Server error.', 'error');
+    }
+  });
+</script>
+</body>
+</html>

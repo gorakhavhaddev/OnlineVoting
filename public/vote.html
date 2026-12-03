@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cast Vote — Voting App</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="results-page">
+
+<header class="site-header">
+  <a class="brand" href="home.html">
+    <img src="images/logo.avif" alt="Voting App Logo">
+    <div class="brand-text">
+      <strong>Voting App</strong>
+      <span>Secure Digital Elections</span>
+    </div>
+  </a>
+  <button class="nav-toggle" type="button" aria-label="Toggle Menu">☰</button>
+  <nav class="site-nav">
+    <ul>
+      <li><a href="home.html">Home</a></li>
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li><a href="create.html">Create</a></li>
+      <li><a class="active" href="vote.html">Vote</a></li>
+      <li><a href="results.html">Results</a></li>
+      <li><a href="admin.html">Admin</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main class="page-main narrow">
+  <div class="glass-panel">
+    <div class="panel-header">
+      <div class="panel-eyebrow">🗳️ Encrypted Ballot Box</div>
+      <h1>Vote in Election</h1>
+      <p>Enter your phone number and election code to load the official ballot.</p>
+    </div>
+
+    <form id="loadBallotForm" class="form-stack">
+      <div class="form-row">
+        <div class="field">
+          <label for="voterPhone">Your Phone Number</label>
+          <input type="tel" id="voterPhone" placeholder="e.g. 9876543211" required>
+        </div>
+        <div class="field">
+          <label for="electionCode">Election Code</label>
+          <input type="text" id="electionCode" placeholder="e.g. A7K9P2" required style="text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;">
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button type="submit" class="btn btn-primary">Load Ballot →</button>
+        <a class="btn btn-secondary" href="dashboard.html">← Dashboard</a>
+      </div>
+    </form>
+
+    <div id="electionHeader" style="display:none; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border-subtle);">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; flex-wrap:wrap;">
+        <div>
+          <h2 id="electionTitle" style="font-size:1.35rem; margin-bottom:0.25rem;"></h2>
+          <p id="electionDesc" style="color:var(--text-secondary); font-size:0.92rem;"></p>
+        </div>
+        <div id="electionBadges" class="btn-row"></div>
+      </div>
+      <div id="countdownBar" class="countdown-bar" style="display:none;">
+        <span id="countdownLabel">⏳ Time Remaining</span>
+        <strong id="countdown" style="color:#67e8f9;"></strong>
+      </div>
+    </div>
+
+    <div id="candidateList" class="candidate-grid"></div>
+    <div id="msg"></div>
+  </div>
+</main>
+
+<!-- Ballot Confirmation Modal -->
+<div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <h3>Confirm Your Ballot</h3>
+    <p id="confirmText"></p>
+    <div class="btn-row" style="justify-content: flex-end;">
+      <button type="button" class="btn btn-secondary" onclick="closeConfirmModal()">Cancel</button>
+      <button type="button" id="confirmVoteBtn" class="btn btn-primary">Confirm &amp; Cast Vote</button>
+    </div>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <p>&copy; 2026 Voting App • Developed by <strong>Gorakh Avhad</strong>. All rights reserved.</p>
+</footer>
+
+<script src="ui.js"></script>
+<script>
+  const voterPhoneEl = document.getElementById('voterPhone');
+  const electionCodeEl = document.getElementById('electionCode');
+  const candidateListEl = document.getElementById('candidateList');
+  const msgEl = document.getElementById('msg');
+  const electionHeaderEl = document.getElementById('electionHeader');
+  const electionTitleEl = document.getElementById('electionTitle');
+  const electionDescEl = document.getElementById('electionDesc');
+  const electionBadgesEl = document.getElementById('electionBadges');
+  const countdownBarEl = document.getElementById('countdownBar');
+  const countdownEl = document.getElementById('countdown');
+
+  let countdownTimer = null;
+  let pendingVote = null;
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('code')) {
+    electionCodeEl.value = params.get('code').trim().toUpperCase();
+  }
+
+  function showStatus(html, type = 'info') {
+    msgEl.innerHTML = `<div class="status-banner ${type}">${html}</div>`;
+  }
+
+  function statusBadge(status) {
+    if (status === 'live') return '<span class="badge badge-live">● Live</span>';
+    if (status === 'upcoming') return '<span class="badge badge-upcoming">Upcoming</span>';
+    return '<span class="badge badge-ended">Ended</span>';
+  }
+
+  function startCountdown(deadline, onExpire) {
+    if (countdownTimer) clearInterval(countdownTimer);
+    countdownBarEl.style.display = 'flex';
+
+    const tick = () => {
+      const diff = new Date(deadline) - new Date();
+      if (diff <= 0) {
+        countdownEl.textContent = 'Voting closed';
+        clearInterval(countdownTimer);
+        if (onExpire) onExpire();
+        return;
+      }
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hrs = Math.floor((diff / 1000 / 60 / 60) % 24);
+      const mins = Math.floor((diff / 1000 / 60) % 60);
+      const secs = Math.floor((diff / 1000) % 60);
+      countdownEl.textContent = `${days}d ${hrs}h ${mins}m ${secs}s`;
+    };
+    tick();
+    countdownTimer = setInterval(tick, 1000);
+  }
+
+  document.getElementById('loadBallotForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    loadCandidates();
+  });
+
+  async function loadCandidates() {
+    const phone = voterPhoneEl.value.trim();
+    const code = electionCodeEl.value.trim().toUpperCase();
+    electionCodeEl.value = code;
+
+    candidateListEl.innerHTML = '';
+    msgEl.innerHTML = '';
+    electionHeaderEl.style.display = 'none';
+    countdownBarEl.style.display = 'none';
+    if (countdownTimer) clearInterval(countdownTimer);
+
+    if (!phone || !code) {
+      showStatus('⚠️ Please enter both your phone number and election code.', 'error');
+      return;
+    }
+
+    try {
+      const [voteCheckRes, electionRes] = await Promise.all([
+        fetch('/api/elections/check-vote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phoneNumber: phone, electionCode: code })
+        }),
+        fetch(`/api/elections/${encodeURIComponent(code)}`)
+      ]);
+
+      const election = await electionRes.json();
+      if (!electionRes.ok || !election.candidates) {
+        showStatus(`❌ ${escapeHtml(election.message || 'Election not found.')}`, 'error');
+        return;
+      }
+
+      electionHeaderEl.style.display = 'block';
+      electionTitleEl.textContent = election.title;
+      electionDescEl.textContent = election.description || 'Official digital ballot';
+      electionBadgesEl.innerHTML = `
+        ${statusBadge(election.status)}
+        <span class="badge badge-restricted">${escapeHtml(election.category || 'General')}</span>
+        ${election.isRestricted ? '<span class="badge badge-upcoming">Whitelist Only</span>' : ''}
+      `;
+
+      const voteStatus = await voteCheckRes.json();
+      if (voteStatus.alreadyVoted) {
+        const receiptLine = voteStatus.receiptId
+          ? `<div style="margin-top:0.5rem;">Your Vote Receipt: <span class="code-pill">${escapeHtml(voteStatus.receiptId)}</span></div>`
+          : '';
+        showStatus(`✅ You have already cast your vote in this election.${receiptLine}`, 'info');
+        return;
+      }
+
+      const now = new Date();
+      const start = new Date(election.startTime);
+      const end = new Date(election.deadline);
+
+      if (now < start) {
+        showStatus(`⏳ Voting has not started yet. Opens on <strong>${escapeHtml(formatDateTime(start))}</strong>.`, 'info');
+        return;
+      }
+
+      if (election.endedEarly || now > end) {
+        showStatus(`🔒 Voting has ended. <a href="results.html?code=${encodeURIComponent(code)}&phone=${encodeURIComponent(phone)}" style="color:#67e8f9; font-weight:700;">View Results →</a>`, 'error');
+        return;
+      }
+
+      startCountdown(end, () => {
+        candidateListEl.innerHTML = '';
+        showStatus('🔒 Voting deadline reached. Ballot closed.', 'error');
+      });
+
+      candidateListEl.innerHTML = election.candidates.map((c) => `
+        <div class="candidate-card">
+          <div class="candidate-top">
+            <div class="candidate-symbol">${escapeHtml(c.symbol)}</div>
+            <div>
+              <div class="candidate-name">${escapeHtml(c.name)}</div>
+              <div class="candidate-tagline">${escapeHtml(c.tagline || 'Official Candidate')}</div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="openConfirmModal(${JSON.stringify(phone)}, ${JSON.stringify(code)}, ${JSON.stringify(c.name)}, ${JSON.stringify(c.symbol)})">
+            Vote for ${escapeHtml(c.name)}
+          </button>
+        </div>
+      `).join('');
+    } catch {
+      showStatus('❌ Unable to reach server. Please try again.', 'error');
+    }
+  }
+
+  function openConfirmModal(phone, code, name, symbol) {
+    pendingVote = { phone, code, name };
+    document.getElementById('confirmText').innerHTML =
+      `You are casting your vote for <strong>${escapeHtml(symbol)} ${escapeHtml(name)}</strong> in election <code>${escapeHtml(code)}</code>. This action is final and cannot be changed.`;
+    document.getElementById('confirmModal').classList.add('open');
+  }
+
+  function closeConfirmModal() {
+    document.getElementById('confirmModal').classList.remove('open');
+    pendingVote = null;
+  }
+
+  document.getElementById('confirmVoteBtn').addEventListener('click', async () => {
+    if (!pendingVote) return;
+    const { phone, code, name } = pendingVote;
+    const btn = document.getElementById('confirmVoteBtn');
+    btn.disabled = true;
+    btn.textContent = 'Submitting...';
+
+    try {
+      const res = await fetch('/api/elections/vote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber: phone, electionCode: code, candidateName: name })
+      });
+      const r = await res.json();
+      closeConfirmModal();
+
+      if (res.ok && r.success) {
+        candidateListEl.innerHTML = '';
+        if (countdownTimer) clearInterval(countdownTimer);
+        countdownBarEl.style.display = 'none';
+        msgEl.innerHTML = `
+          <div class="receipt-box">
+            <h3 style="margin-bottom:0.35rem;">✅ Vote Recorded Successfully!</h3>
+            <p style="color:var(--text-secondary); font-size:0.92rem; margin-bottom:0.9rem;">
+              Save your cryptographic receipt ID below to verify that your ballot was counted.
+            </p>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.85rem;">
+              <span>Receipt ID:</span>
+              <span class="code-pill" style="font-size:1.05rem;">${escapeHtml(r.receiptId)}</span>
+              <button type="button" class="btn btn-primary btn-sm" onclick="copyText('${escapeHtml(r.receiptId)}', 'Receipt ID copied!')">📋 Copy Receipt</button>
+            </div>
+            <div style="font-size:0.83rem; color:var(--text-secondary); margin-bottom:1rem;">
+              Recorded at: ${escapeHtml(formatDateTime(r.votedAt))}
+            </div>
+            <div class="btn-row">
+              <a class="btn btn-secondary btn-sm" href="dashboard.html">Go to Dashboard</a>
+              <a class="btn btn-info btn-sm" href="results.html?code=${encodeURIComponent(code)}&phone=${encodeURIComponent(phone)}">Check Results Page</a>
+            </div>
+          </div>`;
+        showToast('Your vote has been recorded!', 'success');
+      } else {
+        showStatus(`❌ ${escapeHtml(r.message || 'Voting failed.')}`, 'error');
+      }
+    } catch {
+      closeConfirmModal();
+      showStatus('❌ Server error while submitting your vote.', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Confirm & Cast Vote';
+    }
+  });
+</script>
+</body>
+</html>

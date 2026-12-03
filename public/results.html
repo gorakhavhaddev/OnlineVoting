@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Election Results — Voting App</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="results-page">
+
+<header class="site-header">
+  <a class="brand" href="home.html">
+    <img src="images/logo.avif" alt="Voting App Logo">
+    <div class="brand-text">
+      <strong>Voting App</strong>
+      <span>Secure Digital Elections</span>
+    </div>
+  </a>
+  <button class="nav-toggle" type="button" aria-label="Toggle Menu">☰</button>
+  <nav class="site-nav">
+    <ul>
+      <li><a href="home.html">Home</a></li>
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li><a href="create.html">Create</a></li>
+      <li><a href="vote.html">Vote</a></li>
+      <li><a class="active" href="results.html">Results</a></li>
+      <li><a href="admin.html">Admin</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main class="page-main narrow">
+  <div class="glass-panel">
+    <div class="panel-header">
+      <div class="panel-eyebrow">📊 Result Analytics</div>
+      <h1>View Election Results</h1>
+      <p>Admins can monitor live tallies anytime. Public voters can inspect full results once the election closes.</p>
+    </div>
+
+    <form id="resultsLookupForm" class="form-stack">
+      <div class="form-row">
+        <div class="field">
+          <label for="phone">Phone Number</label>
+          <input type="tel" id="phone" placeholder="Your Phone Number" required>
+        </div>
+        <div class="field">
+          <label for="code">Election Code</label>
+          <input type="text" id="code" placeholder="e.g. A7K9P2" required style="text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;">
+        </div>
+      </div>
+
+      <div id="msg"></div>
+
+      <div class="btn-row" style="justify-content: space-between;">
+        <a class="btn btn-secondary" href="dashboard.html">← Dashboard</a>
+        <button type="submit" class="btn btn-primary">Load Results →</button>
+      </div>
+    </form>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <p>&copy; 2026 Voting App • Developed by <strong>Gorakh Avhad</strong>. All rights reserved.</p>
+</footer>
+
+<script src="ui.js"></script>
+<script>
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('code')) document.getElementById('code').value = params.get('code').trim().toUpperCase();
+  if (params.get('phone')) document.getElementById('phone').value = params.get('phone').trim();
+
+  document.getElementById('resultsLookupForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const phone = document.getElementById('phone').value.trim();
+    const code = document.getElementById('code').value.trim().toUpperCase();
+    const msg = document.getElementById('msg');
+
+    if (!phone || !code) {
+      msg.innerHTML = '<div class="status-banner error">⚠️ Please fill both fields.</div>';
+      return;
+    }
+
+    window.location.href = `displayResults.html?phone=${encodeURIComponent(phone)}&code=${encodeURIComponent(code)}`;
+  });
+</script>
+</body>
+</html>

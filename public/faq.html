@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FAQ — Voting App</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="faq-page">
+
+<header class="site-header">
+  <a class="brand" href="home.html">
+    <img src="images/logo.avif" alt="Voting App Logo">
+    <div class="brand-text">
+      <strong>Voting App</strong>
+      <span>Secure Digital Elections</span>
+    </div>
+  </a>
+  <button class="nav-toggle" type="button" aria-label="Toggle Menu">☰</button>
+  <nav class="site-nav">
+    <ul>
+      <li><a href="home.html">Home</a></li>
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li><a href="features.html">Features</a></li>
+      <li><a href="about.html">About</a></li>
+      <li><a href="contact.html">Contact</a></li>
+      <li><a class="active" href="faq.html">FAQ</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main class="page-main narrow">
+  <div class="glass-panel">
+    <div class="panel-header">
+      <div class="panel-eyebrow">❓ Help Center</div>
+      <h1>Frequently Asked Questions</h1>
+      <p>Everything you need to know about running and participating in elections.</p>
+    </div>
+
+    <div class="faq-list">
+      <div class="faq-item">
+        <h3>Q1: How is one vote per user enforced?</h3>
+        <p>Each phone number is indexed per election code in MongoDB. Once a ballot is submitted, repeat attempts are blocked and the voter's receipt ID is preserved.</p>
+      </div>
+      <div class="faq-item">
+        <h3>Q2: What does the Vote Receipt ID do?</h3>
+        <p>After voting, you receive a unique <code>RCP-...</code> receipt ID. You can verify it on the Dashboard to confirm your vote was recorded without exposing who you voted for.</p>
+      </div>
+      <div class="faq-item">
+        <h3>Q3: Can I restrict who is allowed to vote?</h3>
+        <p>Yes. During election creation, toggle "Restrict to Authorized Voter Whitelist" and enter the allowed voter phone numbers.</p>
+      </div>
+      <div class="faq-item">
+        <h3>Q4: When can results be viewed?</h3>
+        <p>The election administrator can monitor live results anytime via the Admin Console or Results page. Public voters can view results once the deadline passes or the admin closes the poll.</p>
+      </div>
+    </div>
+
+    <div class="btn-row" style="margin-top: 1.75rem;">
+      <a class="btn btn-primary" href="dashboard.html">Open Dashboard →</a>
+      <a class="btn btn-secondary" href="vote.html">Cast a Vote</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <p>&copy; 2026 Voting App • Developed by <strong>Gorakh Avhad</strong>. All rights reserved.</p>
+</footer>
+
+<script src="ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voting App — Secure Digital Elections</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="front-page">
+
+<header class="site-header">
+  <a class="brand" href="home.html">
+    <img src="images/logo.avif" alt="Voting App Logo">
+    <div class="brand-text">
+      <strong>Voting App</strong>
+      <span>Secure Digital Elections</span>
+    </div>
+  </a>
+  <button class="nav-toggle" type="button" aria-label="Toggle Menu">☰</button>
+  <nav class="site-nav">
+    <ul>
+      <li><a class="active" href="home.html">Home</a></li>
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li><a href="vote.html">Vote</a></li>
+      <li><a href="results.html">Results</a></li>
+      <li><a href="admin.html">Admin</a></li>
+      <li><a href="features.html">Features</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main class="page-main">
+  <section class="hero-grid">
+    <div>
+      <div class="panel-eyebrow">🛡️ Cryptographic Receipts &amp; One-Person-One-Vote</div>
+      <h1 class="hero-title">
+        Modern, Transparent <span class="gradient-text">Online Voting</span> Built for Trust.
+      </h1>
+      <p class="hero-lead">
+        Launch verified elections in seconds, restrict access by voter whitelist if needed, track live turnout with real-time countdowns, and publish interactive result analytics.
+      </p>
+
+      <div class="hero-cta-row">
+        <a class="btn btn-primary" href="dashboard.html">Open Dashboard →</a>
+        <a class="btn btn-secondary" href="create.html">Create an Election</a>
+        <a class="btn btn-info" href="features.html">Explore Features</a>
+      </div>
+
+      <div class="hero-feature-grid">
+        <div class="mini-card">
+          <strong>🔐 One Vote Per Voter</strong>
+          <span>Unique phone + election enforcement with SHA-256 vote receipts.</span>
+        </div>
+        <div class="mini-card">
+          <strong>⏱️ Smart Deadlines</strong>
+          <span>Live countdown timers, early close, and deadline extensions.</span>
+        </div>
+        <div class="mini-card">
+          <strong>📋 Voter Whitelists</strong>
+          <span>Run open polls or restrict ballots to authorized phone numbers.</span>
+        </div>
+        <div class="mini-card">
+          <strong>🤖 AI Copilot &amp; Integrity Audit</strong>
+          <span>AI election drafting, result insights, cadence anomaly checks &amp; 24/7 assistant.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="quick-join-card">
+      <h3>Quick Join Election</h3>
+      <p>Have an election code? Jump straight to the ballot page.</p>
+      <form id="quickJoinForm" class="form-stack">
+        <div class="field">
+          <label for="quickCode">Election Code</label>
+          <input type="text" id="quickCode" placeholder="e.g. A7K9P2" maxlength="10" required style="text-transform: uppercase; letter-spacing: 0.1em; font-weight: 700;">
+        </div>
+        <button type="submit" class="btn btn-primary">Go to Ballot →</button>
+      </form>
+      <div style="margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+        <span style="font-size: 0.85rem; color: var(--text-secondary);">Managing an existing poll?</span>
+        <a href="admin.html" class="btn btn-secondary btn-sm">Admin Console</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <p>&copy; 2026 Voting App • Developed by <strong>Gorakh Avhad</strong>. All rights reserved.</p>
+</footer>
+
+<script src="ui.js"></script>
+<script>
+  document.getElementById('quickJoinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = document.getElementById('quickCode').value.trim().toUpperCase();
+    if (!code) return;
+    window.location.href = `vote.html?code=${encodeURIComponent(code)}`;
+  });
+</script>
+</body>
+</html>

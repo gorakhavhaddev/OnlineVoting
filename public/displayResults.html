@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Results Analytics — Voting App</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="results-page">
+
+<header class="site-header">
+  <a class="brand" href="home.html">
+    <img src="images/logo.avif" alt="Voting App Logo">
+    <div class="brand-text">
+      <strong>Voting App</strong>
+      <span>Secure Digital Elections</span>
+    </div>
+  </a>
+  <button class="nav-toggle" type="button" aria-label="Toggle Menu">☰</button>
+  <nav class="site-nav">
+    <ul>
+      <li><a href="home.html">Home</a></li>
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li><a href="create.html">Create</a></li>
+      <li><a href="vote.html">Vote</a></li>
+      <li><a class="active" href="results.html">Results</a></li>
+      <li><a href="admin.html">Admin</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main class="page-main">
+  <div class="glass-panel">
+    <div class="panel-header" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
+      <div>
+        <div class="panel-eyebrow" id="accessBadge">📊 Election Analytics</div>
+        <h1 id="electionHeading">Election Results</h1>
+        <p id="electionSubheading">Loading official tally...</p>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="refreshBtn" class="btn btn-secondary btn-sm" onclick="loadResults()">↻ Refresh</button>
+        <button type="button" id="autoRefreshBtn" class="btn btn-info btn-sm" onclick="toggleAutoRefresh()">⏱️ Auto-Refresh: Off</button>
+        <button type="button" id="exportCsvBtn" class="btn btn-primary btn-sm" onclick="exportCsv()" disabled>⬇ Export CSV</button>
+      </div>
+    </div>
+
+    <div id="statusMsg"></div>
+
+    <div id="resultsContent" style="display: none;">
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span>Total Votes</span>
+          <strong id="statTotalVotes">0</strong>
+        </div>
+        <div class="stat-box">
+          <span>Candidates</span>
+          <strong id="statCandidates">0</strong>
+        </div>
+        <div class="stat-box">
+          <span>Status</span>
+          <strong id="statStatus" style="text-transform: capitalize;">—</strong>
+        </div>
+        <div class="stat-box">
+          <span>Election Code</span>
+          <strong id="statCode">—</strong>
+        </div>
+      </div>
+
+      <div id="winnerBanner" class="receipt-box" style="margin-top: 0;"></div>
+
+      <div id="aiInsightsPanel" class="ai-box" style="margin-top: 1.25rem; display: none;">
+        <div class="ai-box-head">
+          <span class="ai-pill">🤖 AI Election Intelligence &amp; Integrity Audit</span>
+          <span id="aiIntegrityBadge" class="badge badge-live">Integrity: —</span>
+        </div>
+        <p id="aiSummaryText" style="color: var(--text-primary); font-size: 0.96rem;"></p>
+        <div class="ai-grid">
+          <div class="ai-card">
+            <h3>🛡️ Integrity &amp; Cadence Audit</h3>
+            <ul id="aiAuditFlags" class="ai-list"></ul>
+          </div>
+          <div class="ai-card">
+            <h3>💡 AI Recommendations</h3>
+            <ul id="aiRecsList" class="ai-list"></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="chart-card">
+          <canvas id="barChart"></canvas>
+        </div>
+        <div class="chart-card">
+          <canvas id="doughnutChart"></canvas>
+        </div>
+      </div>
+
+      <h2 style="font-size: 1.15rem; margin-top: 0.5rem;">Candidate Leaderboard</h2>
+      <div id="leaderboard" class="leaderboard"></div>
+    </div>
+
+    <div class="btn-row" style="margin-top: 1.75rem;">
+      <a class="btn btn-secondary" href="results.html">← Lookup Another Election</a>
+      <a class="btn btn-secondary" href="admin.html">Admin Console</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <p>&copy; 2026 Voting App • Developed by <strong>Gorakh Avhad</strong>. All rights reserved.</p>
+</footer>
+
+<script src="ui.js"></script>
+<script>
+  let barChartInstance = null;
+  let doughnutChartInstance = null;
+  let autoRefreshTimer = null;
+  let lastPayload = null;
+
+  const palette = ['#10b981', '#22d3ee', '#3b82f6', '#f59e0b', '#ec4899', '#a855f7', '#14b8a6', '#f97316'];
+
+  async function loadResults() {
+    const params = new URLSearchParams(window.location.search);
+    const phone = (params.get('phone') || '').trim();
+    const code = (params.get('code') || '').trim().toUpperCase();
+
+    const statusMsg = document.getElementById('statusMsg');
+    const resultsContent = document.getElementById('resultsContent');
+
+    if (!phone || !code) {
+      statusMsg.innerHTML = '<div class="status-banner error">❌ Missing phone number or election code.</div>';
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/elections/results', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber: phone, electionCode: code })
+      });
+      const data = await res.json();
+
+      const candidates = Array.isArray(data) ? data : data.candidates;
+      if (!res.ok || !Array.isArray(candidates) || candidates.length === 0) {
+        resultsContent.style.display = 'none';
+        document.getElementById('exportCsvBtn').disabled = true;
+        statusMsg.innerHTML = `<div class="status-banner error">❌ ${escapeHtml((data && data.message) || 'No results found.')}</div>`;
+        return;
+      }
+
+      statusMsg.innerHTML = '';
+      resultsContent.style.display = 'block';
+      document.getElementById('exportCsvBtn').disabled = false;
+
+      const electionMeta = data.election || { title: 'Election Results', code, status: 'ended', category: 'General' };
+      const totalVotes = typeof data.totalVotes === 'number'
+        ? data.totalVotes
+        : candidates.reduce((s, c) => s + (c.votes || 0), 0);
+
+      lastPayload = { electionMeta, totalVotes, candidates };
+
+      document.getElementById('electionHeading').textContent = electionMeta.title;
+      document.getElementById('electionSubheading').textContent =
+        `${electionMeta.category || 'General'} • Window: ${formatDateTime(electionMeta.startTime)} → ${formatDateTime(electionMeta.deadline)}`;
+      document.getElementById('accessBadge').textContent = data.isAdmin ? '🛡️ Admin Live Monitor' : '📊 Official Public Results';
+
+      document.getElementById('statTotalVotes').textContent = totalVotes;
+      document.getElementById('statCandidates').textContent = candidates.length;
+      document.getElementById('statStatus').textContent = electionMeta.status || '—';
+      document.getElementById('statCode').textContent = electionMeta.code || code;
+
+      const sorted = [...candidates].sort((a, b) => (b.votes || 0) - (a.votes || 0));
+      const topVotes = sorted[0].votes || 0;
+      const winners = sorted.filter((c) => (c.votes || 0) === topVotes);
+
+      const winnerBanner = document.getElementById('winnerBanner');
+      if (totalVotes === 0) {
+        winnerBanner.innerHTML = '<strong>🗳️ No votes cast yet.</strong> Waiting for first ballot submission.';
+      } else if (winners.length > 1) {
+        const names = winners.map((w) => `${escapeHtml(w.symbol || '')} ${escapeHtml(w.name)}`).join(' &amp; ');
+        winnerBanner.innerHTML = `<strong>🤝 Tied Lead (${topVotes} votes each):</strong> ${names}`;
+      } else {
+        const w = winners[0];
+        const pct = ((w.votes / totalVotes) * 100).toFixed(1);
+        const label = electionMeta.status === 'ended' ? '🏆 Winner' : '🔥 Current Leader';
+        winnerBanner.innerHTML = `<strong>${label}:</strong> ${escapeHtml(w.symbol || '')} ${escapeHtml(w.name)} — <strong>${w.votes} votes</strong> (${pct}%)`;
+      }
+
+      renderCharts(candidates);
+      renderLeaderboard(sorted, totalVotes);
+      loadAiAnalysis(phone, code);
+    } catch (err) {
+      console.error(err);
+      statusMsg.innerHTML = '<div class="status-banner error">❌ Error loading results.</div>';
+    }
+  }
+
+  async function loadAiAnalysis(phoneNumber, electionCode) {
+    const panel = document.getElementById('aiInsightsPanel');
+    try {
+      const res = await fetch('/api/ai/analyze-results', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber, electionCode })
+      });
+      if (!res.ok) {
+        panel.style.display = 'none';
+        return;
+      }
+      const ai = await res.json();
+      panel.style.display = 'block';
+      document.getElementById('aiSummaryText').textContent = ai.summary || '';
+
+      const badge = document.getElementById('aiIntegrityBadge');
+      const score = ai.integrity?.score ?? 100;
+      const label = ai.integrity?.statusLabel || 'Healthy';
+      badge.textContent = `Integrity: ${score}/100 (${label}) • ${ai.competitiveness}`;
+      badge.className = `badge ${score >= 90 ? 'badge-live' : score >= 75 ? 'badge-upcoming' : 'badge-ended'}`;
+
+      const flags = [
+        `Pace: ${ai.integrity?.votesPerHour ?? 0} votes/hour • Peak burst: ${ai.integrity?.maxBurstPerMinute ?? 0}/min`,
+        ...(ai.integrity?.flags || [])
+      ];
+      if (ai.turnoutPercent !== null && ai.turnoutPercent !== undefined) {
+        flags.unshift(`Whitelist turnout: ${ai.turnoutPercent}% of authorized voters`);
+      }
+      document.getElementById('aiAuditFlags').innerHTML = flags.map((f) => `<li>${escapeHtml(f)}</li>`).join('');
+      document.getElementById('aiRecsList').innerHTML = (ai.recommendations || []).map((r) => `<li>${escapeHtml(r)}</li>`).join('');
+    } catch {
+      panel.style.display = 'none';
+    }
+  }
+
+  function renderCharts(candidates) {
+    const labels = candidates.map((c) => `${c.symbol || ''} ${c.name}`.trim());
+    const votes = candidates.map((c) => c.votes || 0);
+    const colors = candidates.map((_, idx) => palette[idx % palette.length]);
+
+    const barCtx = document.getElementById('barChart').getContext('2d');
+    if (barChartInstance) barChartInstance.destroy();
+    barChartInstance = new Chart(barCtx, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Votes',
+          data: votes,
+          backgroundColor: colors,
+          borderRadius: 8
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { display: false },
+          title: { display: true, text: 'Votes per Candidate', color: '#f8fafc', font: { size: 15, weight: 'bold' } }
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { color: '#94a3b8', precision: 0 }, grid: { color: 'rgba(148,163,184,0.12)' } },
+          x: { ticks: { color: '#cbd5e1' }, grid: { display: false } }
+        }
+      }
+    });
+
+    const doughCtx = document.getElementById('doughnutChart').getContext('2d');
+    if (doughnutChartInstance) doughnutChartInstance.destroy();
+    doughnutChartInstance = new Chart(doughCtx, {
+      type: 'doughnut',
+      data: {
+        labels,
+        datasets: [{
+          data: votes,
+          backgroundColor: colors,
+          borderColor: '#0f172a',
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { position: 'bottom', labels: { color: '#cbd5e1', padding: 14 } },
+          title: { display: true, text: 'Vote Share (%)', color: '#f8fafc', font: { size: 15, weight: 'bold' } }
+        }
+      }
+    });
+  }
+
+  function renderLeaderboard(sorted, totalVotes) {
+    const container = document.getElementById('leaderboard');
+    container.innerHTML = sorted.map((c, idx) => {
+      const pct = totalVotes > 0 ? ((c.votes / totalVotes) * 100).toFixed(1) : '0.0';
+      return `
+        <div class="leader-row">
+          <div class="leader-row-top">
+            <div>
+              <strong>#${idx + 1} ${escapeHtml(c.symbol || '')} ${escapeHtml(c.name)}</strong>
+              ${c.tagline ? `<span style="color:var(--text-secondary); font-size:0.84rem; margin-left:0.5rem;">— ${escapeHtml(c.tagline)}</span>` : ''}
+            </div>
+            <div><strong>${c.votes}</strong> votes <span style="color:var(--text-secondary);">(${pct}%)</span></div>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: ${pct}%;"></div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function toggleAutoRefresh() {
+    const btn = document.getElementById('autoRefreshBtn');
+    if (autoRefreshTimer) {
+      clearInterval(autoRefreshTimer);
+      autoRefreshTimer = null;
+      btn.textContent = '⏱️ Auto-Refresh: Off';
+      showToast('Auto-refresh disabled.', 'info');
+    } else {
+      autoRefreshTimer = setInterval(loadResults, 5000);
+      btn.textContent = '⏱️ Auto-Refresh: On (5s)';
+      showToast('Auto-refreshing every 5 seconds.', 'success');
+    }
+  }
+
+  function exportCsv() {
+    if (!lastPayload) return;
+    const { electionMeta, totalVotes, candidates } = lastPayload;
+    const rows = [
+      ['Election Title', 'Code', 'Candidate', 'Symbol', 'Votes', 'Share (%)'],
+      ...candidates.map((c) => {
+        const pct = totalVotes > 0 ? ((c.votes / totalVotes) * 100).toFixed(2) : '0.00';
+        return [electionMeta.title, electionMeta.code, c.name, c.symbol || '', c.votes || 0, pct];
+      })
+    ];
+    const csv = rows.map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `election-${electionMeta.code}-results.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('CSV exported!', 'success');
+  }
+
+  loadResults();
+</script>
+</body>
+</html>
